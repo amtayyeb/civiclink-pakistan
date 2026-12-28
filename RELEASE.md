@@ -16,6 +16,14 @@ The map uses Leaflet and OpenStreetMap tiles by default. For a hosted tile servi
 
 ## Vercel deployment
 
+### GitHub production deployments
+
+The existing Vercel project is connected to [amtayyeb/civiclink-pakistan](https://github.com/amtayyeb/civiclink-pakistan). A push or merge to `main` triggers a production build. When the build is ready, Vercel serves it at the same CivicLink URL.
+
+For changes that require a database migration, apply the migration to the target Supabase project before merging to `main`. After deployment, check the Vercel deployment for the expected commit and verify the live homepage and `/api/health`.
+
+### Manual deployment
+
 Deploy from the project root. The Vercel configuration builds React in live mode and routes `/api/` to Express on the same domain. The standalone demo build remains available with `npm run build`.
 
 Configure these variables in the Vercel production environment before building:
