@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm ci && npm --prefix server ci --omit=dev",
+  "buildCommand": "node scripts/build-live.mjs --same-origin",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "/api/civiclink?__civic_route=:path*"
+    }
+  ]
+}

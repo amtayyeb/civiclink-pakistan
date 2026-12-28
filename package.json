@@ -1,0 +1,23 @@
+{
+  "name": "civiclink-pakistan",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "dev:backend": "vite --config vite.backend.config.mjs --mode backend",
+    "build": "vite build",
+    "build:live": "node scripts/build-live.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "dev:owner-test": "vite --config vite.owner-test.config.mjs --mode owner-test"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
+    "leaflet": "1.9.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "vite": "^5.4.15"
+  }
+}
