@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import express from 'express'
 import helmet from 'helmet'
 import { rateLimit } from 'express-rate-limit'
+import { addressAt, searchLocations } from './geocoding.js'
 import {
   ApiError, choice, departments, mapCoordinates, normalizedPhoto, pagination, requiredText, statuses, trackingId,
 } from './validation.js'
@@ -90,6 +91,16 @@ export function createApp({ services, generateDraft, logger = console, frontendO
     const cities = allCities.filter(city => city.active)
     const categories = allCategories.filter(item => item.active)
     res.json({ cities, allCities, categories, allCategories, departments, statuses, aiDrafts: Boolean(generateDraft) })
+  })
+
+  app.use('/api/locations', limiter(24, 60_000))
+  app.post('/api/locations/search', smallBody, async (req, res) => {
+    const query = requiredText(req.body, 'query', 'a place to search for', 120)
+    res.json({ places: await searchLocations(query) })
+  })
+  app.post('/api/locations/reverse', smallBody, async (req, res) => {
+    const pin = mapCoordinates(req.body ?? {})
+    res.json({ address: await addressAt(pin) })
   })
 
   app.get('/api/city-map', async (_req, res) => {

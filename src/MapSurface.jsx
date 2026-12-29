@@ -112,12 +112,43 @@ export function MapSurface({ view = pakistanView, markers = [], label, onPick, d
   </div>
 }
 
-export function ReportPinPicker({ cityCode, pin, onChange, error, disabled }) {
+export function ReportPinPicker({ cityCode, pin, onChange, searchPlaces, lookupMessage, error, disabled }) {
   const [expanded, setExpanded] = useState(false)
   const [view, setView] = useState(() => cityView(cityCode) ?? pakistanView)
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState(null)
+  const [searching, setSearching] = useState(false)
+  const [searchError, setSearchError] = useState('')
+  const searchRequest = useRef(null)
   const markers = React.useMemo(() => pin ? [{
     position: pinPosition(pin), label: 'Selected problem location', style: 'draft-pin', active: true,
   }] : [], [pin])
+
+  useEffect(() => () => searchRequest.current?.abort(), [])
+
+  async function search() {
+    if (disabled || searching) return
+    const text = query.trim()
+    setResults(null)
+    if (!text) {
+      setSearchError('Enter a place, street or landmark.')
+      return
+    }
+
+    setSearchError('')
+    setSearching(true)
+    const request = new AbortController()
+    searchRequest.current = request
+    try {
+      const { places } = await searchPlaces(text, request.signal)
+      if (!request.signal.aborted) setResults(places)
+    } catch (error) {
+      if (!request.signal.aborted) setSearchError(error.message)
+    } finally {
+      if (!request.signal.aborted) setSearching(false)
+    }
+  }
+
   return <div className="report-pin-field" id="report-pin" tabIndex={-1}>
     <div className="report-pin-heading">
       <div><strong>Map pin <span>(optional)</span></strong><p className="field-hint">Help the city team find the exact spot.</p></div>
@@ -130,9 +161,35 @@ export function ReportPinPicker({ cityCode, pin, onChange, error, disabled }) {
       </button>
     </div>
     {expanded && <div id="report-pin-picker">
-      <p className="field-hint">Zoom in and tap or click the location to place the pin.</p>
+      <div className="form-field report-map-search">
+        <label htmlFor="report-map-search">Search the map</label>
+        <div className="report-map-search-controls">
+          <input type="search" id="report-map-search" className="form-control" maxLength={120}
+            placeholder="Place, street or landmark" value={query} disabled={disabled || searching}
+            onChange={event => { setQuery(event.target.value); setResults(null); setSearchError('') }}
+            onKeyDown={event => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              void search()
+            }} />
+          <button type="button" className="btn btn-secondary" disabled={disabled || searching} onClick={search}>Search map</button>
+        </div>
+        {searching && <p className="field-hint" role="status">Searching the map…</p>}
+        {searchError && <p className="form-error" role="alert">{searchError}</p>}
+        {results?.length === 0 && <p className="field-hint" role="status">No places found. Try a nearby landmark or a different spelling.</p>}
+        {results?.length > 0 && <ul className="report-map-results" aria-label="Map search results">
+          {results.map((result, index) => <li key={`${result.latitude},${result.longitude},${index}`}>
+            <button type="button" disabled={disabled} onClick={() => {
+              setView({ center: pinPosition(result), zoom: 16 })
+              setResults(null)
+            }}>{result.address}</button>
+          </li>)}
+        </ul>}
+      </div>
+      <p className="field-hint">Choose a search result to zoom in, then tap or click the exact spot. Your report goes to the city selected above.</p>
       <MapSurface label="Choose the problem location on the map" view={view} markers={markers} onPick={onChange} disabled={disabled} editor />
     </div>}
+    {lookupMessage && <p className="field-hint" role="status">{lookupMessage}</p>}
     {pin && <div className="report-pin-heading">
       <p className="field-hint" role="status">Pin set at {pin.latitude.toFixed(5)}, {pin.longitude.toFixed(5)}.</p>
       <button className="text-link" type="button" disabled={disabled} onClick={() => onChange(null)}>Remove pin</button>

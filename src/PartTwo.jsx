@@ -1,5 +1,5 @@
 import { ReportPinPicker } from './MapSurface.jsx'
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { categories, cities, complaintTimeline, demoAccount, demoAdmins, formatDate, statuses } from './data.js'
 import { authenticate, preparePhoto } from './demoStorage.js'
 import { Field, Icon, PageHeading, showErrors, StatusBadge } from './ui.jsx'
@@ -93,8 +93,10 @@ export function AccountPage({ creating, adminOnly = false, onLogin, accountAuth 
   </div>
 }
 
-export function ReportPage({ onSubmit, user, initialCategory, catalog, onDraft }) {
+export function ReportPage({ onSubmit, user, initialCategory, catalog, onDraft, searchPlaces, lookupAddress }) {
   const [pin, setPin] = useState(null)
+  const [lookingUpAddress, setLookingUpAddress] = useState(false)
+  const [lookupMessage, setLookupMessage] = useState('')
   const [values, setValues] = useState({ city: '', location: '', category: initialCategory, description: '', review: false })
   const [photo, setPhoto] = useState(null)
   const [uploading, setUploading] = useState(false)
@@ -103,10 +105,20 @@ export function ReportPage({ onSubmit, user, initialCategory, catalog, onDraft }
   const [draftMessage, setDraftMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const fileRef = useRef(null)
+  const addressRequest = useRef(null)
   const canDraft = !catalog || Boolean(onDraft)
+
+  useEffect(() => () => addressRequest.current?.abort(), [])
+
+  function cancelAddressLookup() {
+    addressRequest.current?.abort()
+    setLookingUpAddress(false)
+    setLookupMessage('')
+  }
 
   function update(event) {
     const { name, value, checked } = event.target
+    if (name === 'city' || name === 'location') cancelAddressLookup()
     if (name === 'city') setPin(null)
     setValues(previous => ({
       ...previous,
@@ -117,10 +129,32 @@ export function ReportPage({ onSubmit, user, initialCategory, catalog, onDraft }
     setMessage('')
   }
 
-  function updatePin(value) {
+  async function updatePin(value) {
+    cancelAddressLookup()
     setPin(value)
     setValues(previous => ({ ...previous, review: false }))
     setErrors(previous => ({ ...previous, pin: '', review: '' }))
+    if (!value) return
+
+    const request = new AbortController()
+    addressRequest.current = request
+    setLookingUpAddress(true)
+    setLookupMessage('Looking up the nearest mapped address…')
+    try {
+      const { address } = await lookupAddress(value, request.signal)
+      if (request.signal.aborted) return
+      if (!address) {
+        setLookupMessage('Pin placed. No nearby address was found. Enter or check the location below.')
+        return
+      }
+      setValues(previous => ({ ...previous, location: address.slice(0, 140).trimEnd(), review: false }))
+      setErrors(previous => ({ ...previous, location: '', review: '' }))
+      setLookupMessage('Nearest mapped address added. Check or edit it below.')
+    } catch {
+      if (!request.signal.aborted) setLookupMessage('Pin placed. Address lookup is unavailable. Enter or check the location below.')
+    } finally {
+      if (!request.signal.aborted) setLookingUpAddress(false)
+    }
   }
 
   async function selectPhoto(event) {
@@ -150,6 +184,7 @@ export function ReportPage({ onSubmit, user, initialCategory, catalog, onDraft }
   }
 
   async function generateDraft() {
+    if (lookingUpAddress) return
     const nextErrors = validateIssue()
     if (Object.keys(nextErrors).length) return showErrors(nextErrors, setErrors, 'report-')
     setBusy(true)
@@ -173,7 +208,7 @@ export function ReportPage({ onSubmit, user, initialCategory, catalog, onDraft }
 
   async function submit(event) {
     event.preventDefault()
-    if (uploading || busy) return
+    if (uploading || busy || lookingUpAddress) return
     const nextErrors = validateIssue()
     if (!values.description.trim()) nextErrors.description = canDraft ? 'Enter a description or generate a draft.' : 'Enter a description.'
     if (!values.review) nextErrors.review = 'Confirm that you reviewed the complaint.'
@@ -218,11 +253,12 @@ export function ReportPage({ onSubmit, user, initialCategory, catalog, onDraft }
                 .map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
             </Field>
           </div>
-          <Field id="report-location" name="location" label="Problem location" placeholder="Street, area or nearby landmark"
-            value={values.location} onChange={update} maxLength={140} required error={errors.location} />
           {catalog && values.city && <ReportPinPicker key={values.city}
             cityCode={catalog.cities.find(city => city.name === values.city)?.code}
-            pin={pin} onChange={updatePin} error={errors.pin} disabled={busy || uploading} />}
+            pin={pin} onChange={updatePin} searchPlaces={searchPlaces} lookupMessage={lookupMessage}
+            error={errors.pin} disabled={busy || uploading} />}
+          <Field id="report-location" name="location" label="Problem location" placeholder="Street, area or nearby landmark"
+            value={values.location} onChange={update} maxLength={140} required error={errors.location} />
           <div className="photo-field">
             <div className="upload-box">
               <span className="step-icon"><Icon name="camera" size={23} /></span>
@@ -253,7 +289,7 @@ export function ReportPage({ onSubmit, user, initialCategory, catalog, onDraft }
             <div className="draft-head">
               <h2>Complaint description</h2>
               {canDraft && <button className="btn btn-secondary" type="button" onClick={generateDraft}
-                disabled={uploading || busy || Boolean(values.description.trim())}>
+                disabled={uploading || busy || lookingUpAddress || Boolean(values.description.trim())}>
                 <Icon name="spark" size={17} /> {catalog ? 'Generate AI draft' : 'Generate demo draft'}
               </button>}
             </div>
@@ -274,7 +310,7 @@ export function ReportPage({ onSubmit, user, initialCategory, catalog, onDraft }
             {errors.review && <p className="form-error" role="alert" id="report-review-error">{errors.review}</p>}
           </div>
           {message && <p className="action-error" role="alert">{message}</p>}
-          <button className="btn btn-primary btn-wide" type="submit" disabled={uploading || busy}>Submit complaint <Icon name="arrow" size={17} /></button>
+          <button className="btn btn-primary btn-wide" type="submit" disabled={uploading || busy || lookingUpAddress}>Submit complaint <Icon name="arrow" size={17} /></button>
         </form>
       </div>
     </div>

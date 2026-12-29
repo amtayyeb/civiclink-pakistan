@@ -48,6 +48,8 @@ test('a guest report can be tracked and updated only by an assigned city admin',
   }
 
   assert.equal((await request('/health')).status, 200)
+  assert.equal((await request('/locations/search', 'POST', { query: '  ' })).status, 400)
+  assert.equal((await request('/locations/reverse', 'POST', { latitude: 99, longitude: 67 })).status, 400)
   assert.equal((await request('/reports', 'POST', {})).status, 400)
   assert.equal((await request('/reports/draft', 'POST', {})).status, 503)
   const fields = {
@@ -60,18 +62,21 @@ test('a guest report can be tracked and updated only by an assigned city admin',
   const png = await sharp({ create: { width: 16, height: 16, channels: 3, background: 'white' } }).png().toBuffer()
   const photo = `data:image/png;base64,${png.toString('base64')}`
   assert.equal((await request('/reports', 'POST', { ...fields, photo, reviewed: false })).status, 400)
-  const created = await request('/reports', 'POST', { ...fields, photo })
+  const pin = { latitude: 24.8607, longitude: 67.0011 }
+  const created = await request('/reports', 'POST', { ...fields, photo, pin })
   assert.equal(created.status, 201)
   const id = (await created.json()).report.tracking_id
   assert.match(id, /^PK-KHI-[0-9]{4}-[A-F0-9]{30}$/)
   assert.equal(reports.get(id).owner_id, null)
+  assert.equal(reports.get(id).latitude, pin.latitude)
+  assert.equal(reports.get(id).longitude, pin.longitude)
 
   const tracking = `/reports/${id}`
   const reportUrl = `/admin/reports/${id}`
   const initial = await (await request(tracking)).json()
   assert.equal(initial.report.status, 'Reported')
   assert.equal(initial.updates.length, 1)
-  for (const key of ['location', 'description', 'owner_id', 'photo_path']) {
+  for (const key of ['location', 'latitude', 'longitude', 'description', 'owner_id', 'photo_path']) {
     assert.equal(Object.hasOwn(initial.report, key), false)
   }
   assert.equal((await request(reportUrl)).status, 401)

@@ -36,6 +36,7 @@ Configure these variables in the Vercel production environment before building:
 | `SUPABASE_SERVER_KEY` | Server-only Supabase secret |
 | `N8N_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET` | Optional AI photo workflow. Set both or leave both unset. |
 | `N8N_DRAFTS_ENABLED` | Set to `false` to keep manual complaint descriptions while the configured n8n workflow is unavailable. |
+| `PHOTON_GEOCODER_URL` | Photon service for report map search and address lookup. The default [public demo](https://github.com/komoot/photon#demo-server) is for occasional requests. Set a dedicated Photon URL for sustained traffic. |
 
 When deployed as one project, leave `VITE_API_ORIGIN` and `FRONTEND_ORIGIN` unset. The React app uses the same domain for API requests, and Express checks the website origin. Add the production Vercel URL to Supabase Auth config before testing signup confirmations.
 

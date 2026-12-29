@@ -301,6 +301,8 @@ export default function BackendApp({ auth = supabaseAuth, developmentNotice = 'D
   }
   else if (page === 'report') content = <ReportPage key={route} user={user} catalog={catalog.data}
     onSubmit={submit} onDraft={draft}
+    searchPlaces={(query, signal) => api('/locations/search', { method: 'POST', body: { query }, signal })}
+    lookupAddress={(pin, signal) => api('/locations/reverse', { method: 'POST', body: pin, signal })}
     initialCategory={catalog.data.categories.find(item => encodeURIComponent(item.id) === parameter)?.id ?? ''} />
   else if (page === 'my-complaints') content = <BackendMyComplaints catalog={catalog.data} token={token} user={user} />
   else if (page === 'city-map') content = <BackendCityMap adminAccess={Boolean(admin)} />
